@@ -1,0 +1,41 @@
+{
+  "name": "grid_count_aggregator",
+  "description": "对视觉任务中按行/区域拆分的计数值进行精确求和校验，或对多次观测得到的候选答案按题型（integer/single_letter/alphanumeric/color）清洗并执行多数投票，输出规范化最终答案。",
+  "parameters_schema": {
+    "properties": {
+      "candidates": {
+        "description": "majority_vote 模式下的候选答案字符串列表。",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "expected_type": {
+        "description": "majority_vote 模式下的目标答案类型，用于抽取与规范化。",
+        "enum": [
+          "integer",
+          "single_letter",
+          "alphanumeric",
+          "color",
+          "text"
+        ],
+        "type": "string"
+      },
+      "group_counts": {
+        "description": "sum_groups 模式下各行或各区域的非负整数计数列表或字典。"
+      },
+      "mode": {
+        "description": "运行模式：sum_groups 用于分组计数求和，majority_vote 用于多候选规范化投票。",
+        "enum": [
+          "sum_groups",
+          "majority_vote"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "mode"
+    ],
+    "type": "object"
+  }
+}

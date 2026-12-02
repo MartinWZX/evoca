@@ -1,0 +1,58 @@
+{
+  "name": "visual_observation_verifier",
+  "description": "对视觉任务中的结构化观测结果进行确定性核验与后处理：支持 count_dedup（按颜色/形状过滤并基于归一化坐标距离去除重复计数）、bar_compare（比较柱状图数值并在差距过小时提示裁剪复核）、code_check（对多视角/裁剪 OCR 候选字符串做逐位投票并定位不确定字符）。",
+  "parameters_schema": {
+    "properties": {
+      "bars": {
+        "description": "bar_compare 专用：柱状图标签到数值的映射字典（如 {'A': 12, 'B': 15}）或包含 label/value 的列表。"
+      },
+      "candidates": {
+        "description": "code_check 专用：来自全图或局部裁剪的多个 OCR 候选字符串。",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "items": {
+        "description": "count_dedup 专用：检测到的目标列表，每项为包含 color、shape 及可选归一化坐标 x、y 的字典。",
+        "items": {
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "min_distance": {
+        "description": "count_dedup 专用：判定为同一目标的最小归一化欧氏距离阈值，默认 0.05。",
+        "type": "number"
+      },
+      "query": {
+        "description": "bar_compare 专用：查询最大值或最小值，默认 max。",
+        "enum": [
+          "max",
+          "min"
+        ],
+        "type": "string"
+      },
+      "target_color": {
+        "description": "count_dedup 专用：目标颜色过滤条件。",
+        "type": "string"
+      },
+      "target_shape": {
+        "description": "count_dedup 专用：目标形状过滤条件。",
+        "type": "string"
+      },
+      "task": {
+        "description": "核验任务类型：count_dedup / bar_compare / code_check。",
+        "enum": [
+          "count_dedup",
+          "bar_compare",
+          "code_check"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "task"
+    ],
+    "type": "object"
+  }
+}

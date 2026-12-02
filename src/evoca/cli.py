@@ -235,13 +235,14 @@ def evolve(
     from evoca.local.fake import FakeLocalLLM
     from evoca.local.server import ServerManager, ServingSpec
     from evoca.stages.l1_prompt import L1PromptStage
+    from evoca.stages.l2_harness import L2HarnessStage
     from evoca.teachers.cache import TeacherCache
     from evoca.teachers.mock import MockTeacher
     from evoca.teachers.router import TeacherRouter
 
     st = stage.lower()
-    if st != "l1":
-        console.print(f"[yellow]阶段 {stage} 进化引擎将在后续模块（M6-M10）接入实现。[/yellow]")
+    if st not in ("l1", "l2"):
+        console.print(f"[yellow]阶段 {stage} 进化引擎将在后续模块（M7-M10）接入实现。[/yellow]")
         raise typer.Exit(code=1)
 
     ensure_suites_built()
@@ -249,20 +250,36 @@ def evolve(
     budget = BudgetTracker(max_calls=teacher_budget, max_tokens=1_500_000)
 
     if fake:
-        mock_teacher = MockTeacher(
-            replies=[
-                {
-                    "analysis": "Mock analysis: add CoT and Final answer format",
-                    "new_bundle": {
-                        "system_prompt": "You are an accurate problem solver.",
-                        "rules": ["Think step by step before giving the final result."],
-                        "few_shot": [],
-                        "output_format": "End with: Final answer: <value>",
-                    },
-                    "rationale": "Mock L1 prompt improvement",
-                }
-            ]
-        )
+        if st == "l1":
+            mock_reply: dict[str, Any] = {
+                "analysis": "Mock analysis: add CoT and Final answer format",
+                "new_bundle": {
+                    "system_prompt": "You are an accurate problem solver.",
+                    "rules": ["Think step by step before giving the final result."],
+                    "few_shot": [],
+                    "output_format": "End with: Final answer: <value>",
+                },
+                "rationale": "Mock L1 prompt improvement",
+            }
+        else:
+            mock_reply = {
+                "analysis": "Mock L2: enable react + calculator",
+                "spec": {
+                    "mode": "react",
+                    "max_steps": 3,
+                    "tools": ["calculator", "text_ops"],
+                    "self_consistency_n": 1,
+                    "reflection": False,
+                    "verifier": "none",
+                    "answer_extraction": "final_answer_regex",
+                    "temperature": 0.0,
+                    "max_tokens": 256,
+                    "image_max_pixels": 200704,
+                },
+                "new_tools": [],
+                "rationale": "Mock L2 harness improvement",
+            }
+        mock_teacher = MockTeacher(replies=[mock_reply])
         router = TeacherRouter(
             backends={"mock": mock_teacher},
             roles={"proposer": ["mock"]},
@@ -272,36 +289,38 @@ def evolve(
             use_cache=False,
         )
         client: LocalLLM | FakeLocalLLM = FakeLocalLLM()
-        champ = asyncio.run(
-            EvolutionLoop(archive).run(
-                L1PromptStage(router=router, client=client, concurrency=concurrency),
-                iterations=iterations,
-                budget=budget,
-            )
+        stage_obj: Any = (
+            L1PromptStage(router=router, client=client, concurrency=concurrency)
+            if st == "l1"
+            else L2HarnessStage(router=router, client=client, concurrency=concurrency)
         )
-        console.print(f"[green]L1 (fake) 进化完成，冠军:[/green] {champ.id}")
+        champ = asyncio.run(
+            EvolutionLoop(archive).run(stage_obj, iterations=iterations, budget=budget)
+        )
+        console.print(f"[green]{st.upper()} (fake) 进化完成，冠军:[/green] {champ.id}")
         return
 
     spec = ServingSpec.from_yaml("configs/serving/default_vllm.yaml")
     mgr = ServerManager(spec)
     started_here = False
     if not mgr.is_healthy():
-        spec = mgr.start(log_name="vllm_l1_evolve.log")
+        spec = mgr.start(log_name=f"vllm_{st}_evolve.log")
         started_here = True
     try:
         router = TeacherRouter.from_config(archive=archive, budget=budget)
         local_client = LocalLLM(base_url=f"{mgr.base_url}/v1", model=spec.served_model_name)
+        live_stage: Any = (
+            L1PromptStage(router=router, client=local_client, concurrency=concurrency)
+            if st == "l1"
+            else L2HarnessStage(router=router, client=local_client, concurrency=concurrency)
+        )
         champ = asyncio.run(
-            EvolutionLoop(archive).run(
-                L1PromptStage(router=router, client=local_client, concurrency=concurrency),
-                iterations=iterations,
-                budget=budget,
-            )
+            EvolutionLoop(archive).run(live_stage, iterations=iterations, budget=budget)
         )
         dev_ev = archive.get_latest_eval(champ.id, "dev")
         hold_ev = archive.get_latest_eval(champ.id, "holdout")
         console.print(
-            f"[green]L1 进化完成！冠军:[/green] {champ.id} | "
+            f"[green]{st.upper()} 进化完成！冠军:[/green] {champ.id} | "
             f"dev={dev_ev.mean if dev_ev else 0.0:.4f} | holdout={hold_ev.mean if hold_ev else 0.0:.4f} | "
             f"教师调用={budget.calls_used}/{budget.max_calls}"
         )

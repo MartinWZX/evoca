@@ -1,0 +1,26 @@
+{
+  "name": "spatial_item_counter",
+  "description": "Count detected objects or listed items with case/plural label normalization, target filtering, and optional Euclidean-distance deduplication using coordinates (x/y, pos, or bbox) to prevent overcounting in visual counting tasks.",
+  "parameters_schema": {
+    "properties": {
+      "items": {
+        "description": "List of detected item dicts (e.g., {'label': 'red square', 'x': 120, 'y': 80} or {'color': 'blue', 'shape': 'circle', 'bbox': [x1, y1, x2, y2]}), list of label strings, or a delimited string.",
+        "type": "array"
+      },
+      "min_distance": {
+        "default": 0,
+        "description": "Optional minimum Euclidean distance between two detections of the same normalized class; closer detections are merged as duplicates. Set 0 to disable spatial deduplication.",
+        "type": "number"
+      },
+      "target": {
+        "default": "",
+        "description": "Optional target label to filter and count (e.g., 'red squares', 'blue triangle'). Leave empty to count all deduplicated items.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "type": "object"
+  }
+}

@@ -1,0 +1,13 @@
+mode: plan_then_act
+max_steps: 4
+tools:
+- image_crop
+- visual_observation_verifier
+- calculator
+self_consistency_n: 1
+reflection: true
+verifier: self_check
+answer_extraction: final_answer_regex
+temperature: 0.0
+max_tokens: 768
+image_max_pixels: 602112

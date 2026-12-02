@@ -1,18 +1,30 @@
-你是 EVOCA L2 智能体 Harness 与工具进化专家。请根据本地模型的失败轨迹，改进智能体执行策略（HarnessSpec）并在需要时编写安全、纯 Python 的辅助工具插件。
+你是 EVOCA L2 智能体 Harness 与工具进化专家。请根据本地 Qwen3-VL-4B 模型的失败轨迹，改进智能体执行策略（HarnessSpec）并在需要时编写安全、纯 Python 的辅助工具插件。
 
 当前迭代: 第 {{ iteration }} 轮
+当前父代/冠军得分: dev={{ champion_score | default(0.0) }}
 当前 HarnessSpec:
 {{ parent_harness_json }}
 已注册工具列表: {{ available_tools }}
 
-失败轨迹样本:
+失败轨迹样本（最多 8 条）:
 {% for trace in failed_traces %}
-- [{{ trace.task_id }}] 得分={{ trace.score }} | 题目: {{ trace.prompt }} | 输出: {{ trace.output }} | 期望: {{ trace.expected }} | 反馈: {{ trace.feedback }}
+- [{{ trace.task_id }}] 得分={{ trace.score }}
+  题目: {{ trace.prompt }}
+  输出: {{ trace.output }}
+  期望: {{ trace.expected }}
+  反馈: {{ trace.feedback }}
 {% endfor %}
 
-注意安全约束：任何新工具代码禁止使用 subprocess、socket、ctypes、os.system、eval、exec、shutil.rmtree 或访问项目外路径，且必须附带纯 Python 单元测试 `test_code`。
-请返回单个 JSON 对象，包含字段:
+Pareto 前沿摘要:
+{{ pareto_summary }}
+
+重要工程约束：
+1. `spec` 中可调参数：`mode` ("direct"|"react"|"plan_then_act")、`max_steps` (1..6)、`tools` (可启用内置工具如 calculator/python_exec/image_crop/text_ops 及本次合成的新工具)、`self_consistency_n` (1..3)、`reflection` (bool)、`verifier` ("none"|"self_check")、`answer_extraction` ("final_answer_regex"|"json")、`temperature` (0.0..0.7)、`max_tokens` (256..1024)、`image_max_pixels` (200704..602112)。
+2. 若在 `new_tools` 中提供新工具插件，工具名须为小写蛇形命名（`^[a-z][a-z0-9_]{1,32}$`），代码必须暴露入口函数 `def run(...)` 并返回结果；严禁使用 `subprocess`、`socket`、`ctypes`、`os.system`、`eval`、`exec`、`shutil.rmtree` 或访问项目外路径；必须附带可独立执行的纯 Python 断言单元测试 `test_code`（直接调用 `run(...)` 断言）。
+3. 至少在第 1 或第 2 轮可结合失败任务（例如高精度运算、字符串统计、日期解析或代码辅助验证）合理设计一个高价值的纯 Python 辅助工具放入 `new_tools`。
+
+请严格返回单个 JSON 对象，包含字段:
 - analysis: str
-- spec: HarnessSpec 字典（mode, max_steps, tools, self_consistency_n, reflection, verifier, answer_extraction, temperature, max_tokens, image_max_pixels）
-- new_tools: list[{name, description, parameters_schema, code, test_code}]（可为空列表）
+- spec: HarnessSpec 字典
+- new_tools: list[{name, description, parameters_schema, code, test_code}]
 - rationale: str
