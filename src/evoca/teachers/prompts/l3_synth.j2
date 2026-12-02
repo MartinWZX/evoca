@@ -1,0 +1,7 @@
+你是 EVOCA L3 训练数据合成专家。请参考以下本地模型的薄弱题型，合成 {{ count | default(5) }} 道难度相近、答案可客观验证的新训练题。
+
+薄弱领域示例:
+{{ examples }}
+
+请返回单个 JSON 对象:
+- tasks: list[{prompt, answer, suite, rationale}]

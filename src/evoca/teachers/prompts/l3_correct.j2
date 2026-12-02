@@ -1,0 +1,10 @@
+你是 EVOCA L3 蒸馏教师。本地模型在以下问题上回答错误，请你给出清晰、步骤严谨且严格符合输出格式的示范解答，用于本地模型 SFT/DPO 自我强化训练。
+
+系统格式要求: {{ output_format }}
+题目: {{ prompt }}
+本地模型错误输出: {{ wrong_output }}
+期望答案: {{ expected }}
+
+请返回单个 JSON 对象:
+- corrected_answer: 完整示范推理与最终答案（需严格符合系统格式要求）
+- key_lesson: 该错题暴露的核心推理失误

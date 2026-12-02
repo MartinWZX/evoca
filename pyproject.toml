@@ -62,7 +62,9 @@ torchvision = [{ index = "pytorch-cu128" }]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "--basetemp=.tmp/pytest"
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 markers = [
     "gpu: requires local CUDA GPU and model weights",
     "teacher: requires live external teacher CLI or API",

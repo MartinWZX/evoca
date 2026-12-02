@@ -1,0 +1,13 @@
+你是 EVOCA L5 Triton GPU 算子优化专家。请为目标算子编写高性能 Triton Kernel，要求在 CUDA float16/bfloat16 多种 shape 上与 PyTorch 参考实现保持数值一致（allclose）且基准测试更快。
+
+目标算子名称: {{ op_name }}
+参考实现代码:
+{{ reference_code }}
+
+历史 benchmark 结果:
+{{ bench_history }}
+
+请返回单个 JSON 对象:
+- op_name: str
+- kernel_code: 完整可执行的 Python + Triton 代码，需暴露 `run_kernel(*args, **kwargs)` 函数
+- rationale: str
