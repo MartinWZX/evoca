@@ -253,8 +253,10 @@ def dashboard(
     port: int = typer.Option(8765, "--port", help="监听端口"),
 ) -> None:
     """启动中文可视化监控面板（FastAPI + Chart.js）。"""
-    console.print(f"[yellow]Dashboard 将在 M2 实现（{host}:{port}）。[/yellow]")
-    raise typer.Exit(code=1)
+    import uvicorn
+
+    console.print(f"[green]正在启动 EVOCA Dashboard: http://{host}:{port}[/green]")
+    uvicorn.run("evoca.dashboard.app:app", host=host, port=port, log_level="info")
 
 
 @app.command()

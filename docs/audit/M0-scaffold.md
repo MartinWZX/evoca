@@ -39,8 +39,10 @@ PyTorch: 2.11.0+cu128 | CUDA: 12.8 | 可用: True | nvcc: /usr/local/cuda-12.8/b
 
 ---
 
-## 4. 可视化截图说明
-按总体开发计划，M0 阶段尚未构建 Dashboard 服务，`/doctor` 页面可视化截图（`M2_doctor.png`）将在 M2 完成 Dashboard 后补齐并嵌入对应记录。
+## 4. 可视化截图
+M2 阶段构建 Dashboard 后已完成 `/doctor` 诊断页截图补拍：
+
+![M0 环境与目录隔离诊断](../screenshots/M2_doctor.png)
 
 ## 5. 问题与修复
 - `uv sync` 初次提示 `uv.toml` 与 `pyproject.toml` 中的 `[[tool.uv.index]]` 存在重叠提示，保持 `uv.toml` 仅配置 `cache-dir = ".cache/uv"`、索引保留在 `pyproject.toml` 后解析正常，`torch==2.11.0+cu128` 成功安装。

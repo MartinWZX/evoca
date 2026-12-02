@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>评测基准与多模态样本</h1>
+<p class="muted">固定随机种子切分的本地评测套件（vision_synth / gsm8k / mbpp / tool_tasks）。</p>
+
+<div class="card">
+  <h2>最近评测记录</h2>
+  <table>
+    <thead>
+      <tr><th>候选 ID</th><th>切分</th><th>平均分</th><th>子套件/指标摘要</th><th>时间</th></tr>
+    </thead>
+    <tbody>
+      {% for ev in evals %}
+      <tr>
+        <td>{{ ev.candidate_id }}</td>
+        <td>{{ ev.split }}</td>
+        <td><strong>{{ "%.4f"|format(ev.mean) }}</strong></td>
+        <td class="muted">{{ ev.metrics }}</td>
+        <td class="muted">{{ ev.created_at }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="muted">暂无评测记录。可在 M4 后通过 <code>evoca bench run</code> 生成。</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>视觉合成样例图（runs/bench_images/）</h2>
+  {% if sample_images %}
+  <div style="display:flex;flex-wrap:wrap;gap:1rem;">
+    {% for img in sample_images %}
+    <div style="border:1px solid var(--border);border-radius:8px;padding:0.5rem;">
+      <img src="/bench/image/{{ img }}" alt="{{ img }}" style="max-width:220px;border-radius:6px;display:block;">
+      <div class="muted" style="margin-top:0.35rem;">{{ img }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">尚未生成 vision_synth 样例图片。</p>
+  {% endif %}
+</div>
+{% endblock %}

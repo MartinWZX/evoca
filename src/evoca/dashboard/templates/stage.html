@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;margin-bottom:1rem;">
+  <div>
+    <h1 style="margin:0;">{{ stage_title }}</h1>
+    <div class="muted">当前冠军: <strong data-testid="champion-id-{{ stage }}">{{ champion_id or "暂无" }}</strong> | 候选总数: <span data-testid="cand-count-{{ stage }}">{{ candidates | length }}</span></div>
+  </div>
+  <div style="display:flex;align-items:center;gap:0.75rem;">
+    <button class="btn" id="demoBtn" data-testid="run-demo-{{ stage }}" onclick="runDemo('{{ stage }}')">运行演示迭代</button>
+    <span class="badge badge-warn" id="demoStatus" data-testid="demo-status-{{ stage }}">就绪</span>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Dev 分数演进曲线</h2>
+    <div class="chart-box">
+      <canvas id="stageChart"></canvas>
+    </div>
+  </div>
+  <div class="card">
+    <h2>当前冠军 vs 父代 Diff</h2>
+    {% if champion_diff %}
+    <pre data-testid="champion-diff-{{ stage }}">{{ champion_diff }}</pre>
+    {% else %}
+    <p class="muted">暂无可对比的父代 Diff。</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>候选列表与教师推理理由（Rationale）</h2>
+  <table>
+    <thead>
+      <tr><th>候选 ID</th><th>父代</th><th>生成者</th><th>Minibatch</th><th>Dev</th><th>Holdout</th><th>教师 Rationale</th></tr>
+    </thead>
+    <tbody>
+      {% for c in candidates %}
+      <tr>
+        <td><strong>{{ c.id }}</strong>{% if c.id == champion_id %} <span class="badge badge-ok">冠军</span>{% endif %}</td>
+        <td class="muted">{{ c.parent_ids | join(", ") }}</td>
+        <td>{{ c.created_by }}</td>
+        <td>{{ "%.4f"|format(c.minibatch_mean) if c.minibatch_mean is not none else "-" }}</td>
+        <td>{{ "%.4f"|format(c.dev_mean) if c.dev_mean is not none else "-" }}</td>
+        <td>{{ "%.4f"|format(c.holdout_mean) if c.holdout_mean is not none else "-" }}</td>
+        <td>{{ c.rationale }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="muted">尚无候选记录，点击右上角「运行演示迭代」生成示例演进。</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<script>
+const chartData = {{ chart_json | safe }};
+const ctx = document.getElementById('stageChart');
+if (ctx && window.Chart) {
+  new Chart(ctx, {
+    type: 'line',
+    data: chartData,
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#f1f5f9' } } },
+      scales: {
+        x: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } },
+        y: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } }
+      }
+    }
+  });
+}
+
+async function runDemo(stage) {
+  const btn = document.getElementById('demoBtn');
+  const statusEl = document.getElementById('demoStatus');
+  btn.disabled = true;
+  statusEl.className = 'badge badge-warn';
+  statusEl.textContent = '演示运行中...';
+  try {
+    const resp = await fetch(`/api/demo/run?stage=${encodeURIComponent(stage)}`, { method: 'POST' });
+    const data = await resp.json();
+    const jobId = data.job_id;
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 300));
+      const poll = await fetch(`/api/demo/status/${encodeURIComponent(jobId)}`);
+      const st = await poll.json();
+      if (st.status === 'completed') {
+        statusEl.className = 'badge badge-ok';
+        statusEl.textContent = `已完成（新冠军: ${st.champion_id}）`;
+        setTimeout(() => window.location.reload(), 250);
+        return;
+      }
+      if (st.status === 'failed') {
+        statusEl.className = 'badge badge-err';
+        statusEl.textContent = `失败: ${st.error}`;
+        btn.disabled = false;
+        return;
+      }
+    }
+  } catch (err) {
+    statusEl.className = 'badge badge-err';
+    statusEl.textContent = '请求异常: ' + err;
+    btn.disabled = false;
+  }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ title | default("EVOCA 五阶段 RSI 监控面板") }}</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/vendor/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">EVOCA 五阶段 RSI 进化引擎</a>
+    <nav class="nav">
+      <a href="/" class="{% if active == 'overview' %}active{% endif %}">总览</a>
+      <a href="/stage/l1" class="{% if active == 'l1' %}active{% endif %}">L1 提示词</a>
+      <a href="/stage/l2" class="{% if active == 'l2' %}active{% endif %}">L2 Harness</a>
+      <a href="/stage/l3" class="{% if active == 'l3' %}active{% endif %}">L3 权重 RSI</a>
+      <a href="/stage/l4" class="{% if active == 'l4' %}active{% endif %}">L4 架构进化</a>
+      <a href="/stage/l5" class="{% if active == 'l5' %}active{% endif %}">L5 推理 Infra</a>
+      <a href="/bench" class="{% if active == 'bench' %}active{% endif %}">评测基准</a>
+      <a href="/teachers" class="{% if active == 'teachers' %}active{% endif %}">外部教师</a>
+      <a href="/infra" class="{% if active == 'infra' %}active{% endif %}">吞吐-延迟</a>
+      <a href="/doctor" class="{% if active == 'doctor' %}active{% endif %}">环境诊断</a>
+    </nav>
+  </header>
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

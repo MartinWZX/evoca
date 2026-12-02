@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>EVOCA 环境与目录隔离诊断</h1>
+<p class="muted">项目根目录: <code>{{ report.project_root }}</code> | 采集时间: {{ report.timestamp }}</p>
+
+<div class="card">
+  <h2>GPU 与 CUDA 运行时</h2>
+  <p>PyTorch: <strong>{{ report.gpu.torch_version | default("N/A") }}</strong> | CUDA: <strong>{{ report.gpu.cuda_version | default("N/A") }}</strong> | 可用: <span class="badge {% if report.gpu.cuda_available %}badge-ok{% else %}badge-err{% endif %}">{{ report.gpu.cuda_available }}</span> | nvcc: <code>{{ report.gpu.nvcc }}</code></p>
+  {% for dev in report.gpu.devices %}
+  <div class="muted">GPU {{ dev.index }}: {{ dev.name }} ({{ dev.total_vram_gb }} GB, sm_{{ dev.capability }})</div>
+  {% endfor %}
+  {% if report.gpu.nvidia_smi %}
+  <div class="muted">nvidia-smi: {{ report.gpu.nvidia_smi }}</div>
+  {% endif %}
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>目录隔离检查（须全部位于项目根目录下）</h2>
+    <table>
+      <thead><tr><th>环境变量</th><th>路径</th><th>状态</th></tr></thead>
+      <tbody>
+        {% for k, v in report.path_checks.items() %}
+        <tr>
+          <td><code>{{ k }}</code></td>
+          <td class="muted">{{ v.value }}</td>
+          <td><span class="badge {% if v.in_project %}badge-ok{% else %}badge-warn{% endif %}">{{ "隔离正常" if v.in_project else "未隔离" }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>外部教师与本地模型/引擎</h2>
+    <table>
+      <thead><tr><th>组件</th><th>类型/模型</th><th>状态</th></tr></thead>
+      <tbody>
+        {% for name, info in report.teachers.items() %}
+        <tr>
+          <td>{{ name }}</td>
+          <td class="muted">{{ info.type }} / {{ info.model }}</td>
+          <td><span class="badge {% if info.available %}badge-ok{% else %}badge-warn{% endif %}">{{ "可用" if info.available else info.detail }}</span></td>
+        </tr>
+        {% endfor %}
+        {% for mname, minfo in report.models.items() %}
+        <tr>
+          <td>{{ mname }}</td>
+          <td class="muted">本地模型</td>
+          <td><span class="badge {% if minfo.downloaded %}badge-ok{% else %}badge-warn{% endif %}">{{ "已下载" if minfo.downloaded else "未下载" }}</span></td>
+        </tr>
+        {% endfor %}
+        {% for ename, einfo in report.engines.items() %}
+        <tr>
+          <td>engine:{{ ename }}</td>
+          <td class="muted">推理引擎</td>
+          <td><span class="badge {% if einfo.synced %}badge-ok{% else %}badge-warn{% endif %}">{{ "已就绪" if einfo.synced else "未安装" }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

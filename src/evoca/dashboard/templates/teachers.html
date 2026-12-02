@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>外部教师调用与预算消耗</h1>
+
+<div class="grid-5">
+  <div class="card">
+    <div class="muted">总调用次数</div>
+    <div class="metric" data-testid="teacher-total-calls">{{ summary.total_calls }}</div>
+  </div>
+  <div class="card">
+    <div class="muted">缓存命中次数</div>
+    <div class="metric">{{ summary.cached_calls }}</div>
+  </div>
+  <div class="card">
+    <div class="muted">总消耗 Tokens</div>
+    <div class="metric">{{ summary.total_tokens }}</div>
+  </div>
+  <div class="card">
+    <div class="muted">平均响应耗时 (s)</div>
+    <div class="metric">{{ "%.2f"|format(summary.avg_latency_s) }}</div>
+  </div>
+  <div class="card">
+    <div class="muted">成功率</div>
+    <div class="metric">{{ "%.1f%%"|format(summary.success_rate * 100) }}</div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>调用明细日志</h2>
+  <table>
+    <thead>
+      <tr><th>时间</th><th>后端</th><th>模型</th><th>角色</th><th>状态</th><th>缓存</th><th>Tokens (入/出/总)</th><th>耗时 (s)</th></tr>
+    </thead>
+    <tbody>
+      {% for call in calls %}
+      <tr>
+        <td class="muted">{{ call.created_at }}</td>
+        <td>{{ call.backend }}</td>
+        <td>{{ call.model }}</td>
+        <td>{{ call.role }}</td>
+        <td>
+          <span class="badge {% if call.status in ['success', 'cached'] %}badge-ok{% else %}badge-err{% endif %}">
+            {{ call.status }}
+          </span>
+        </td>
+        <td>{{ "是" if call.cached else "否" }}</td>
+        <td>{{ call.input_tokens }} / {{ call.output_tokens }} / {{ call.total_tokens }}</td>
+        <td>{{ "%.2f"|format(call.latency_s) }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="muted">尚无外部教师调用记录。</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

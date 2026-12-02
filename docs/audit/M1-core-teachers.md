@@ -44,8 +44,10 @@
 
 ---
 
-## 5. 可视化截图说明
-M1 的教师调用统计与存档状态可视化截图（`/teachers` 等页面）将在 M2 完成 Dashboard 后统一补拍并补充链接。
+## 5. 可视化截图
+M2 阶段构建 Dashboard 后已补拍外部教师调用与统计页面截图：
+
+![M1 外部教师调用统计](../screenshots/M2_teachers.png)
 
 ## 6. 问题与修复
 - `mypy` 严格模式下 `CliAgentTeacher._parse_stdout` 对 `data.get("usage")` 二次调用推断联合类型报错，提取局部 `maybe_usage` 并做 `isinstance(..., dict)` 收窄后通过。

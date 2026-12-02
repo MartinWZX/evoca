@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>运行轨迹详情: {{ run_id }}</h1>
+<div class="card">
+  <table>
+    <thead><tr><th>时间</th><th>阶段</th><th>轮次</th><th>类型</th><th>信息</th><th>数据</th></tr></thead>
+    <tbody>
+      {% for ev in events %}
+      <tr>
+        <td class="muted">{{ ev.created_at }}</td>
+        <td>{{ ev.stage }}</td>
+        <td>{{ ev.iteration }}</td>
+        <td><span class="badge badge-ok">{{ ev.event_type }}</span></td>
+        <td>{{ ev.message }}</td>
+        <td class="muted"><code>{{ ev.data }}</code></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="muted">未找到该 Run ID 的事件记录。</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>日志查看器</h1>
+<p class="muted">路径（严格限制在 runs/ 目录内）: <code>{{ rel_path }}</code></p>
+<div class="card">
+  <pre data-testid="log-content">{{ content }}</pre>
+</div>
+{% endblock %}

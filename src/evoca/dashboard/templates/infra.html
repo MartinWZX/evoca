@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>L5 推理基础设施：吞吐-延迟帕累托分布</h1>
+
+<div class="card">
+  <h2>并发压测散点图（X: P95 延迟 s，Y: 并发 8 输出吞吐 tokens/s）</h2>
+  <div class="chart-box">
+    <canvas id="infraScatter"></canvas>
+  </div>
+</div>
+
+<div class="card">
+  <h2>候选推理配置压测记录</h2>
+  <table>
+    <thead>
+      <tr><th>候选 ID</th><th>吞吐 C8 (tok/s)</th><th>P95 延迟 C8 (s)</th><th>质量探针精度</th><th>显存峰值 (MB)</th><th>推理引擎</th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td><strong>{{ row.candidate_id }}</strong></td>
+        <td>{{ "%.2f"|format(row.throughput_c8) }}</td>
+        <td>{{ "%.3f"|format(row.p95_c8_s) }}</td>
+        <td>{{ "%.4f"|format(row.quality_acc) }}</td>
+        <td>{{ row.vram_mb }}</td>
+        <td>{{ row.engine }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="muted">尚无 L5 推理基础设施压测数据。</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<script>
+const points = {{ scatter_json | safe }};
+const ctx = document.getElementById('infraScatter');
+if (ctx && window.Chart) {
+  new Chart(ctx, {
+    type: 'scatter',
+    data: {
+      datasets: [{
+        label: 'L5 候选配置',
+        data: points,
+        backgroundColor: '#38bdf8',
+        pointRadius: 6
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#f1f5f9' } } },
+      scales: {
+        x: { title: { display: true, text: 'P95 延迟 (s)', color: '#94a3b8' }, ticks: { color: '#94a3b8' }, grid: { color: '#334155' } },
+        y: { title: { display: true, text: '吞吐 (tokens/s)', color: '#94a3b8' }, ticks: { color: '#94a3b8' }, grid: { color: '#334155' } }
+      }
+    }
+  });
+}
+</script>
+{% endblock %}

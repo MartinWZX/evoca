@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>系统进化总览</h1>
+<p class="muted">外部大模型驱动的五阶段递归自我改进（Prompt → Harness → 权重 → 基础架构 → AI Infra）实时监控。</p>
+
+<div class="grid-5">
+  {% for card in stage_cards %}
+  <div class="card" data-testid="stage-card-{{ card.stage }}">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong>{{ card.label }}</strong>
+      <span class="badge {% if card.champion_id %}badge-ok{% else %}badge-warn{% endif %}">
+        {{ card.status }}
+      </span>
+    </div>
+    <div class="metric">{{ "%.4f"|format(card.champion_score) }}</div>
+    <div class="muted">当前冠军: {{ card.champion_id or "暂无" }}</div>
+    <div class="muted">候选数量: {{ card.candidate_count }} | 晋升次数: {{ card.promotion_count }}</div>
+    <div style="margin-top:0.6rem;">
+      <a href="/stage/{{ card.stage }}" style="color:var(--accent);text-decoration:none;">查看详情 →</a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <h2>五阶段冠军分数演进时间线</h2>
+  <div class="chart-box">
+    <canvas id="timelineChart"></canvas>
+  </div>
+</div>
+
+<div class="card">
+  <h2>最近进化事件</h2>
+  <table>
+    <thead>
+      <tr><th>时间</th><th>Run ID</th><th>阶段</th><th>轮次</th><th>事件</th><th>详情</th></tr>
+    </thead>
+    <tbody>
+      {% for ev in recent_events %}
+      <tr>
+        <td class="muted">{{ ev.created_at }}</td>
+        <td><a href="/runs/{{ ev.run_id }}" style="color:var(--accent);">{{ ev.run_id }}</a></td>
+        <td>{{ ev.stage }}</td>
+        <td>{{ ev.iteration }}</td>
+        <td><span class="badge badge-ok">{{ ev.event_type }}</span></td>
+        <td>{{ ev.message }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="muted">暂无进化事件记录，可进入任一阶段页面点击「运行演示迭代」。</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<script>
+const timelineData = {{ timeline_json | safe }};
+const ctx = document.getElementById('timelineChart');
+if (ctx && window.Chart) {
+  new Chart(ctx, {
+    type: 'line',
+    data: timelineData,
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#f1f5f9' } } },
+      scales: {
+        x: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } },
+        y: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } }
+      }
+    }
+  });
+}
+</script>
+{% endblock %}
