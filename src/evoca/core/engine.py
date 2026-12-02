@@ -205,7 +205,7 @@ class EvolutionLoop:
 
                 if (
                     not mini_res.metrics.get("skip_minibatch_prune")
-                    and mini_res.mean <= champ_mini.mean
+                    and mini_res.mean < champ_mini.mean - 0.13
                     and len(mini_res.per_task) > 0
                 ):
                     self._emit(
@@ -213,7 +213,7 @@ class EvolutionLoop:
                         stage.name,
                         it,
                         "minibatch_pruned",
-                        f"候选 {cand.id} minibatch={mini_res.mean:.4f} <= {champ_mini.mean:.4f}，跳过完整 dev",
+                        f"候选 {cand.id} minibatch={mini_res.mean:.4f} < {champ_mini.mean - 0.13:.4f}，跳过完整 dev",
                     )
                     continue
 
