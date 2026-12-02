@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 import mimetypes
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -42,7 +42,7 @@ def encode_image_data_url(image_path: str | Path) -> str:
 
 def build_multimodal_user_message(
     text: str,
-    image_paths: list[str | Path] | None = None,
+    image_paths: Sequence[str | Path] | None = None,
     max_pixels: int | None = None,
 ) -> dict[str, Any]:
     if not image_paths:

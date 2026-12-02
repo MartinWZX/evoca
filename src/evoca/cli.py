@@ -230,13 +230,62 @@ def evolve(
 
 @app.command()
 def bench(
-    action: str = typer.Argument("run", help="动作：run"),
+    action: str = typer.Argument("run", help="动作：build / run"),
     target: str = typer.Option("fake", "--target", help="评测目标：local 或 fake"),
-    split: str = typer.Option("dev", "--split", help="数据集切分：train / dev / holdout"),
+    split: str = typer.Option(
+        "dev", "--split", help="数据集切分：train / minibatch / dev / holdout"
+    ),
+    concurrency: int = typer.Option(8, "--concurrency", "-c", help="异步并发数"),
+    save_archive: bool = typer.Option(
+        True, "--save-archive/--no-save-archive", help="是否写入 SQLite 存档"
+    ),
 ) -> None:
-    """运行本地多模态与代码评测基准。"""
-    console.print(f"[yellow]评测套件将在 M4 实现（收到 target={target}, split={split}）。[/yellow]")
-    raise typer.Exit(code=1)
+    """构建或运行本地多模态与代码评测基准。"""
+    import asyncio
+
+    from evoca.bench.runner import BenchmarkRunner, make_direct_solver
+    from evoca.bench.suites import build_all_suites, ensure_suites_built
+    from evoca.core.archive import Archive
+    from evoca.core.types import Candidate
+    from evoca.local.client import LocalLLM
+    from evoca.local.fake import FakeLocalLLM
+
+    if action == "build":
+        counts = build_all_suites()
+        console.print(f"[green]评测套件构建完成:[/green] {counts}")
+        return
+
+    if action != "run":
+        console.print(f"[red]未知动作: {action}[/red]")
+        raise typer.Exit(code=2)
+
+    ensure_suites_built()
+    client: LocalLLM | FakeLocalLLM = LocalLLM() if target == "local" else FakeLocalLLM()
+    solver = make_direct_solver(client)
+    cand_id = f"baseline-{target}"
+
+    async def _run() -> Any:
+        runner = BenchmarkRunner(concurrency=concurrency)
+        return await runner.evaluate_split(cand_id, split, solver)  # type: ignore[arg-type]
+
+    res = asyncio.run(_run())
+    if save_archive:
+        archive = Archive()
+        if archive.get_candidate(cand_id) is None:
+            archive.save_candidate(
+                Candidate(
+                    id=cand_id,
+                    stage="l1",
+                    payload={"target": target, "system_prompt": "You are a helpful assistant."},
+                    created_by="baseline",
+                    rationale=f"M4 {target} 基线评测",
+                )
+            )
+        archive.save_eval(res)
+    console.print(
+        f"[green]评测完成[/green] target={target} split={split} "
+        f"宏平均={res.mean:.4f} 各套件={res.metrics.get('per_suite')} traces={res.traces_path}"
+    )
 
 
 @app.command()
