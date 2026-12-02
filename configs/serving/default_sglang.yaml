@@ -1,0 +1,11 @@
+engine: sglang
+model_path: models/Qwen3-VL-4B-Instruct
+served_model_name: evoca-local
+host: 127.0.0.1
+port: 8000
+max_model_len: 8192
+gpu_memory_utilization: 0.80
+quantization: none
+kv_cache_dtype: auto
+startup_timeout_seconds: 600
+env: {}

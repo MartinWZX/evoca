@@ -1,0 +1,48 @@
+project_name: evoca
+default_model: Qwen/Qwen3-VL-4B-Instruct
+smoke_model: Qwen/Qwen3-VL-2B-Instruct
+l4_graft_model: Qwen/Qwen3-0.6B
+
+paths:
+  db_path: runs/evoca.db
+  artifacts_dir: artifacts
+  runs_dir: runs
+  models_dir: models
+  teacher_ws_dir: runs/teacher_ws
+
+evolution:
+  minibatch_size: 8
+  gate_min_delta: 0.01
+  gate_bootstrap_samples: 1000
+  gate_bootstrap_prob: 0.90
+  gate_max_holdout_regression: 0.02
+
+l3_weights:
+  k_samples: 4
+  sample_temperature: 0.8
+  lora_r: 16
+  lora_alpha: 32
+  seq_len: 2048
+  batch_size: 1
+  grad_accum: 8
+  learning_rate: 1.0e-4
+  epochs: 1
+  max_pixels: 200704 # 256 * 28 * 28
+  replay_ratio: 0.20
+
+l4_arch:
+  budget_seconds: 300
+  smoke_budget_seconds: 15
+  vocab_size: 8192
+  max_params: 25000000
+
+l5_infra:
+  concurrencies: [1, 4, 8]
+  probe_tasks: 60
+  min_throughput_gain: 0.05
+  max_p95_ratio: 1.50
+  max_quality_drop: 0.02
+
+dashboard:
+  host: 127.0.0.1
+  port: 8765

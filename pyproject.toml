@@ -1,0 +1,92 @@
+[project]
+name = "evoca"
+version = "0.1.0"
+description = "基于外部强智能体驱动的五阶段递归自我改进（RSI）系统"
+readme = "README.md"
+authors = [
+    { name = "Evoca Developer", email = "evoca@local" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "torch>=2.6.0",
+    "torchvision>=0.21.0",
+    "transformers>=4.57.0",
+    "peft>=0.15.0",
+    "trl>=0.16.0",
+    "bitsandbytes>=0.45.0",
+    "accelerate>=1.5.0",
+    "datasets>=3.4.0",
+    "qwen-vl-utils>=0.0.10",
+    "tokenizers>=0.21.0",
+    "huggingface-hub>=0.30.0",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.34.0",
+    "jinja2>=3.1.6",
+    "httpx>=0.28.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.8.0",
+    "typer>=0.15.0",
+    "rich>=13.9.0",
+    "pyyaml>=6.0.2",
+    "pillow>=11.1.0",
+    "numpy>=2.1.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.25.0",
+    "ruff>=0.11.0",
+    "mypy>=1.15.0",
+    "bandit>=1.8.0",
+    "playwright>=1.51.0",
+    "pip-audit>=2.8.0",
+    "types-PyYAML>=6.0.12",
+]
+
+[project.scripts]
+evoca = "evoca.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.11.28,<0.12.0"]
+build-backend = "uv_build"
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu128" }]
+torchvision = [{ index = "pytorch-cu128" }]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = [
+    "gpu: requires local CUDA GPU and model weights",
+    "teacher: requires live external teacher CLI or API",
+    "e2e: end-to-end browser or full pipeline test",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["evoca.core.*", "evoca.teachers.*"]
+strict = true
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv", "engines"]

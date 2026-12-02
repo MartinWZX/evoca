@@ -1,0 +1,281 @@
+"""EVOCA 命令行入口。"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess  # nosec B404
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from evoca.config import load_evoca_config, load_teachers_config
+from evoca.paths import ensure_project_dirs, project_root, safe_join
+
+app = typer.Typer(
+    name="evoca",
+    help="EVOCA：基于外部强智能体驱动的五阶段递归自我改进（RSI）系统",
+    no_args_is_help=True,
+)
+console = Console()
+
+
+def collect_doctor_report() -> dict[str, Any]:
+    """收集本地环境、GPU、教师端、模型和路径隔离状态的诊断报告。"""
+    root = project_root()
+    ensure_project_dirs()
+    cfg = load_evoca_config()
+    teachers_cfg = load_teachers_config()
+
+    # 1. 路径与隔离检查
+    env_vars = [
+        "HF_HOME",
+        "UV_CACHE_DIR",
+        "XDG_CACHE_HOME",
+        "PLAYWRIGHT_BROWSERS_PATH",
+        "TRITON_CACHE_DIR",
+        "TORCHINDUCTOR_CACHE_DIR",
+        "VLLM_CACHE_ROOT",
+        "TMPDIR",
+        "PIP_CACHE_DIR",
+    ]
+    path_checks: dict[str, dict[str, Any]] = {}
+    for var in env_vars:
+        val = os.environ.get(var, "")
+        in_project = False
+        if val:
+            try:
+                in_project = Path(val).resolve().is_relative_to(root)
+            except OSError:
+                in_project = False
+        path_checks[var] = {"value": val or "(未设置)", "in_project": in_project}
+
+    # 2. GPU 与 CUDA 检查
+    gpu_info: dict[str, Any] = {
+        "cuda_available": False,
+        "devices": [],
+        "nvcc": shutil.which("nvcc") or "未安装",
+    }
+    try:
+        import torch
+
+        gpu_info["torch_version"] = torch.__version__
+        gpu_info["cuda_version"] = torch.version.cuda
+        gpu_info["cuda_available"] = bool(torch.cuda.is_available())
+        if torch.cuda.is_available():
+            for idx in range(torch.cuda.device_count()):
+                props = torch.cuda.get_device_properties(idx)
+                gpu_info["devices"].append(
+                    {
+                        "index": idx,
+                        "name": props.name,
+                        "total_vram_gb": round(props.total_memory / (1024**3), 2),
+                        "capability": f"{props.major}.{props.minor}",
+                    }
+                )
+    except Exception as exc:  # noqa: BLE001
+        gpu_info["error"] = str(exc)
+
+    nvidia_smi = shutil.which("nvidia-smi")
+    if nvidia_smi:
+        try:
+            proc = subprocess.run(  # nosec B603
+                [nvidia_smi, "--query-gpu=name,memory.used,memory.total", "--format=csv,noheader"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            gpu_info["nvidia_smi"] = proc.stdout.strip()
+        except Exception as exc:  # noqa: BLE001
+            gpu_info["nvidia_smi_error"] = str(exc)
+
+    # 3. 教师端可用性检查
+    teacher_status: dict[str, dict[str, Any]] = {}
+    for name, backend in teachers_cfg.backends.items():
+        if backend.type == "cli_agent":
+            cmd_path = shutil.which(backend.command or "")
+            teacher_status[name] = {
+                "type": f"cli_agent({backend.preset})",
+                "model": backend.model,
+                "available": cmd_path is not None,
+                "detail": cmd_path or "未安装",
+            }
+        elif backend.type == "openai_compat":
+            has_key = bool(os.environ.get(backend.api_key_env))
+            teacher_status[name] = {
+                "type": "openai_compat",
+                "model": backend.model,
+                "available": has_key,
+                "detail": "已配置密钥" if has_key else f"未设置 {backend.api_key_env}",
+            }
+        elif backend.type == "anthropic":
+            has_key = bool(os.environ.get(backend.api_key_env))
+            teacher_status[name] = {
+                "type": "anthropic",
+                "model": backend.model,
+                "available": has_key,
+                "detail": "已配置密钥" if has_key else f"未设置 {backend.api_key_env}",
+            }
+
+    # 4. 本地模型检查
+    models_dir = safe_join(root, cfg.paths.models_dir)
+    expected_models = [
+        "Qwen3-VL-2B-Instruct",
+        "Qwen3-VL-4B-Instruct",
+        "Qwen3-0.6B",
+    ]
+    model_status: dict[str, dict[str, Any]] = {}
+    for m_name in expected_models:
+        m_path = safe_join(models_dir, m_name)
+        exists = m_path.exists() and any(m_path.iterdir()) if m_path.is_dir() else False
+        model_status[m_name] = {"path": str(m_path), "downloaded": exists}
+
+    # 5. 独立推理引擎环境检查
+    engines_status: dict[str, dict[str, Any]] = {}
+    for eng in ("vllm", "sglang"):
+        eng_dir = safe_join(root, "engines", eng)
+        venv_dir = eng_dir / ".venv"
+        engines_status[eng] = {
+            "configured": (eng_dir / "pyproject.toml").exists(),
+            "synced": venv_dir.exists(),
+        }
+
+    report: dict[str, Any] = {
+        "timestamp": datetime.now(UTC).isoformat(),
+        "project_root": str(root),
+        "path_checks": path_checks,
+        "gpu": gpu_info,
+        "teachers": teacher_status,
+        "models": model_status,
+        "engines": engines_status,
+    }
+
+    report_path = safe_join(root, "runs", "doctor_last.json")
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    return report
+
+
+@app.command()
+def doctor() -> None:
+    """检查本地 GPU、依赖、教师后端、模型下载与目录隔离状态。"""
+    report = collect_doctor_report()
+    console.print(f"[bold cyan]EVOCA 环境诊断[/bold cyan]  项目根目录: {report['project_root']}")
+
+    gpu = report["gpu"]
+    console.print(
+        f"PyTorch: {gpu.get('torch_version', 'N/A')} | CUDA: {gpu.get('cuda_version', 'N/A')} "
+        f"| 可用: {gpu.get('cuda_available')} | nvcc: {gpu.get('nvcc')}"
+    )
+    for dev in gpu.get("devices", []):
+        console.print(
+            f"  GPU {dev['index']}: {dev['name']} ({dev['total_vram_gb']} GB, sm_{dev['capability']})"
+        )
+    if gpu.get("nvidia_smi"):
+        console.print(f"  nvidia-smi: {gpu['nvidia_smi']}")
+
+    path_table = Table(title="目录隔离检查（须全部位于项目根目录下）")
+    path_table.add_column("环境变量")
+    path_table.add_column("路径")
+    path_table.add_column("状态")
+    for k, v in report["path_checks"].items():
+        status = (
+            "[green]隔离正常[/green]"
+            if v["in_project"]
+            else "[yellow]未隔离/未加载 env.sh[/yellow]"
+        )
+        path_table.add_row(k, v["value"], status)
+    console.print(path_table)
+
+    t_table = Table(title="外部教师后端状态")
+    t_table.add_column("名称")
+    t_table.add_column("类型")
+    t_table.add_column("模型")
+    t_table.add_column("状态")
+    for name, info in report["teachers"].items():
+        st = "[green]可用[/green]" if info["available"] else f"[dim]{info['detail']}[/dim]"
+        t_table.add_row(name, info["type"], info["model"], st)
+    console.print(t_table)
+
+    m_table = Table(title="本地模型与推理引擎状态")
+    m_table.add_column("组件")
+    m_table.add_column("状态")
+    m_table.add_column("路径/说明")
+    for name, info in report["models"].items():
+        st = "[green]已下载[/green]" if info["downloaded"] else "[yellow]未下载[/yellow]"
+        m_table.add_row(name, st, info["path"])
+    for eng, info in report["engines"].items():
+        st = "[green]已就绪[/green]" if info["synced"] else "[yellow]未安装[/yellow]"
+        m_table.add_row(f"engine:{eng}", st, f"configured={info['configured']}")
+    console.print(m_table)
+
+
+@app.command()
+def evolve(
+    stage: str = typer.Argument(..., help="阶段名称：l1, l2, l3, l4, l5 或 all"),
+    iterations: int = typer.Option(3, "--iterations", "-n", help="进化轮数"),
+    teacher_budget: int = typer.Option(30, "--teacher-budget", "-b", help="教师调用次数上限"),
+    fake: bool = typer.Option(False, "--fake", help="使用 MockTeacher 与 FakeLocalLLM 跑通流程"),
+) -> None:
+    """运行指定阶段或全流程的自进化循环。"""
+    console.print(f"[yellow]阶段 {stage} 进化引擎将在后续模块（M1/M5-M10）接入实现。[/yellow]")
+    raise typer.Exit(code=1)
+
+
+@app.command()
+def bench(
+    action: str = typer.Argument("run", help="动作：run"),
+    target: str = typer.Option("fake", "--target", help="评测目标：local 或 fake"),
+    split: str = typer.Option("dev", "--split", help="数据集切分：train / dev / holdout"),
+) -> None:
+    """运行本地多模态与代码评测基准。"""
+    console.print(f"[yellow]评测套件将在 M4 实现（收到 target={target}, split={split}）。[/yellow]")
+    raise typer.Exit(code=1)
+
+
+@app.command()
+def serve(
+    action: str = typer.Argument("status", help="动作：start / stop / status"),
+) -> None:
+    """管理本地 vLLM / SGLang 推理服务。"""
+    console.print(f"[yellow]本地推理服务管理将在 M3 实现（收到 action={action}）。[/yellow]")
+    raise typer.Exit(code=1)
+
+
+@app.command()
+def dashboard(
+    host: str = typer.Option("127.0.0.1", "--host", help="监听地址"),
+    port: int = typer.Option(8765, "--port", help="监听端口"),
+) -> None:
+    """启动中文可视化监控面板（FastAPI + Chart.js）。"""
+    console.print(f"[yellow]Dashboard 将在 M2 实现（{host}:{port}）。[/yellow]")
+    raise typer.Exit(code=1)
+
+
+@app.command()
+def promote(
+    stage: str = typer.Argument(..., help="阶段：l1..l5"),
+    candidate_id: str = typer.Argument(..., help="候选 ID"),
+) -> None:
+    """手动将指定候选晋升为冠军。"""
+    console.print(f"[yellow]晋升命令将在 M1/M10 实现（{stage} -> {candidate_id}）。[/yellow]")
+    raise typer.Exit(code=1)
+
+
+@app.command()
+def rollback(
+    stage: str = typer.Argument(..., help="阶段：l1..l5"),
+    candidate_id: str = typer.Argument(..., help="回滚目标候选 ID"),
+) -> None:
+    """回滚指定阶段的冠军版本。"""
+    console.print(f"[yellow]回滚命令将在 M1/M10 实现（{stage} -> {candidate_id}）。[/yellow]")
+    raise typer.Exit(code=1)
+
+
+if __name__ == "__main__":
+    app()
