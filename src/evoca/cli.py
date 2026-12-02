@@ -8,7 +8,7 @@ import shutil
 import subprocess  # nosec B404
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import typer
 from rich.console import Console
@@ -41,6 +41,7 @@ def collect_doctor_report() -> dict[str, Any]:
         "TRITON_CACHE_DIR",
         "TORCHINDUCTOR_CACHE_DIR",
         "VLLM_CACHE_ROOT",
+        "FLASHINFER_WORKSPACE_BASE",
         "TMPDIR",
         "PIP_CACHE_DIR",
     ]
@@ -241,10 +242,60 @@ def bench(
 @app.command()
 def serve(
     action: str = typer.Argument("status", help="动作：start / stop / status"),
+    config: str = typer.Option(
+        "configs/serving/default_vllm.yaml", "--config", help="服务配置文件"
+    ),
+    model: str | None = typer.Option(
+        None, "--model", help="覆盖模型路径（例如 models/Qwen3-VL-2B-Instruct）"
+    ),
 ) -> None:
     """管理本地 vLLM / SGLang 推理服务。"""
-    console.print(f"[yellow]本地推理服务管理将在 M3 实现（收到 action={action}）。[/yellow]")
-    raise typer.Exit(code=1)
+    from evoca.local.server import ServerManager, ServingSpec
+
+    spec = ServingSpec.from_yaml(config)
+    if model is not None:
+        spec.model_path = model
+    mgr = ServerManager(spec)
+
+    if action == "status":
+        console.print(json.dumps(mgr.status(), ensure_ascii=False, indent=2))
+        return
+    if action == "stop":
+        mgr.stop()
+        console.print("[green]推理服务已停止。[/green]")
+        return
+    if action == "start":
+        used = mgr.start()
+        console.print(
+            f"[green]推理服务已启动:[/green] {mgr.base_url} (model={used.model_path}, enforce_eager={used.enforce_eager})"
+        )
+        return
+    console.print(f"[red]未知动作: {action}[/red]")
+    raise typer.Exit(code=2)
+
+
+@app.command("models")
+def models_cmd(
+    action: str = typer.Argument("download", help="动作：download / list"),
+    names: Annotated[
+        list[str] | None, typer.Argument(help="要下载的模型名称列表，默认全部")
+    ] = None,
+) -> None:
+    """下载或查看本地模型注册表。"""
+    from evoca.local.models import MODEL_REGISTRY, download_model
+
+    if action == "list":
+        for name, spec in MODEL_REGISTRY.items():
+            console.print(f"- {name} ({spec.repo_id}, {spec.modality}): {spec.notes}")
+        return
+    if action == "download":
+        targets = names or list(MODEL_REGISTRY.keys())
+        for name in targets:
+            path = download_model(name)
+            console.print(f"[green]就绪:[/green] {name} -> {path}")
+        return
+    console.print(f"[red]未知动作: {action}[/red]")
+    raise typer.Exit(code=2)
 
 
 @app.command()

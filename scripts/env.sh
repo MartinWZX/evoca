@@ -25,6 +25,7 @@ export PLAYWRIGHT_BROWSERS_PATH="$EVOCA_ROOT/.cache/ms-playwright"
 export TRITON_CACHE_DIR="$EVOCA_ROOT/.cache/triton"
 export TORCHINDUCTOR_CACHE_DIR="$EVOCA_ROOT/.cache/inductor"
 export VLLM_CACHE_ROOT="$EVOCA_ROOT/.cache/vllm"
+export FLASHINFER_WORKSPACE_BASE="$EVOCA_ROOT"
 export TMPDIR="$EVOCA_ROOT/.tmp"
 export PIP_CACHE_DIR="$EVOCA_ROOT/.cache/pip"
 

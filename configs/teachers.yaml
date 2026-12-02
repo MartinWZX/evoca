@@ -5,13 +5,13 @@ default_budget:
 roles:
   proposer:
     primary: agy_opus
-    fallbacks: [agy_neon, openai_compat, anthropic]
+    fallbacks: [agy_neon, agy_carbon_high, openai_compat, anthropic]
   judge:
     primary: agy_neon
-    fallbacks: [agy_carbon, openai_compat]
+    fallbacks: [agy_carbon_high, agy_carbon, openai_compat]
   generator:
     primary: agy_sonnet
-    fallbacks: [agy_carbon, openai_compat]
+    fallbacks: [agy_carbon_high, agy_carbon, openai_compat]
 
 backends:
   agy_opus:
@@ -33,6 +33,13 @@ backends:
     preset: agy
     command: agy
     model: gemini-4-neon-high
+    timeout_seconds: 150
+    sandbox: true
+  agy_carbon_high:
+    type: cli_agent
+    preset: agy
+    command: agy
+    model: gemini-4-carbon-high
     timeout_seconds: 150
     sandbox: true
   agy_carbon:

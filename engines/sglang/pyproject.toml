@@ -1,0 +1,8 @@
+[project]
+name = "evoca-engine-sglang"
+version = "0.1.0"
+description = "Isolated uv environment for SGLang inference serving (best-effort)"
+requires-python = ">=3.12"
+dependencies = [
+    "sglang[all]>=1.0.0",
+]
