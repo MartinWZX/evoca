@@ -236,18 +236,53 @@ def evolve(
     from evoca.local.server import ServerManager, ServingSpec
     from evoca.stages.l1_prompt import L1PromptStage
     from evoca.stages.l2_harness import L2HarnessStage
+    from evoca.stages.l3_weights.stage import L3WeightsStage
     from evoca.teachers.cache import TeacherCache
     from evoca.teachers.mock import MockTeacher
     from evoca.teachers.router import TeacherRouter
 
     st = stage.lower()
-    if st not in ("l1", "l2"):
-        console.print(f"[yellow]阶段 {stage} 进化引擎将在后续模块（M7-M10）接入实现。[/yellow]")
+    if st not in ("l1", "l2", "l3"):
+        console.print(f"[yellow]阶段 {stage} 进化引擎将在后续模块（M8-M10）接入实现。[/yellow]")
         raise typer.Exit(code=1)
 
     ensure_suites_built()
     archive = Archive()
     budget = BudgetTracker(max_calls=teacher_budget, max_tokens=1_500_000)
+
+    if st == "l3":
+        if fake:
+            router = TeacherRouter(
+                backends={"mock": MockTeacher()},
+                roles={"proposer": ["mock"], "generator": ["mock"]},
+                cache=TeacherCache(db_path="runs/fake_teacher_cache.db"),
+                archive=archive,
+                budget=budget,
+                use_cache=False,
+            )
+            l3_stage = L3WeightsStage(router=router, fake_mode=True, concurrency=concurrency)
+            champ = asyncio.run(
+                EvolutionLoop(archive).run(l3_stage, iterations=iterations, budget=budget)
+            )
+            console.print(f"[green]L3 (fake) 进化完成，冠军:[/green] {champ.id}")
+            return
+
+        router = TeacherRouter.from_config(archive=archive, budget=budget)
+        l3_stage = L3WeightsStage(router=router, fake_mode=False, concurrency=concurrency)
+        try:
+            champ = asyncio.run(
+                EvolutionLoop(archive).run(l3_stage, iterations=iterations, budget=budget)
+            )
+            dev_ev = archive.get_latest_eval(champ.id, "dev")
+            hold_ev = archive.get_latest_eval(champ.id, "holdout")
+            console.print(
+                f"[green]L3 权重进化完成！冠军:[/green] {champ.id} | "
+                f"dev={dev_ev.mean if dev_ev else 0.0:.4f} | holdout={hold_ev.mean if hold_ev else 0.0:.4f} | "
+                f"教师调用={budget.calls_used}/{budget.max_calls}"
+            )
+        finally:
+            l3_stage.stop_server()
+        return
 
     if fake:
         if st == "l1":

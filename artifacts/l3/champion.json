@@ -1,0 +1,13 @@
+{
+  "candidate_id": "l3-baseline",
+  "model_path": "models/Qwen3-VL-4B-Instruct",
+  "adapter_path": null,
+  "dev_mean": 0.747925,
+  "per_suite": {
+    "gsm8k": 0.95,
+    "mbpp": 0.725,
+    "tool_tasks": 0.4,
+    "vision_synth": 0.9167
+  },
+  "train_meta": {}
+}

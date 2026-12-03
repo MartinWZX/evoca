@@ -1,0 +1,11 @@
+{
+  "iter_name": "iter_1_3bc964",
+  "sft_path": "runs/l3/data/iter_1_3bc964/sft.jsonl",
+  "dpo_path": "runs/l3/data/iter_1_3bc964/dpo.jsonl",
+  "summary_path": "artifacts/l3/data/iter_1_3bc964/summary.json",
+  "sft_count": 130,
+  "dpo_count": 17,
+  "replay_count": 0,
+  "local_correct_count": 119,
+  "teacher_distill_count": 11
+}
