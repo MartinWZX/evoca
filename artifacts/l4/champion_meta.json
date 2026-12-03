@@ -1,0 +1,9 @@
+{
+  "candidate_id": "l4-iter2-ada883",
+  "val_loss": 2.08624,
+  "perplexity": 8.055,
+  "tokens_per_sec": 187884.7,
+  "total_params": 19930368,
+  "active_params": 19930368,
+  "rationale": "针对冠军模型 24.13M 参数在 120s 预算下吞吐过低（152.5k tok/s、仅 0.76 tok/param）的欠训练瓶颈，保留其高效组件（d_model=512、RMSNorm、QK-Norm、Gated Attention、SwiGLU、rope_theta=5000），将层数由 8 降至 6（参数约 19.93M，减少 25% 串行层开销以大幅提升吞吐与训练步数），并将 GQA 的 n_kv_heads 由 2 增至 4 以增强短序列注意力容量，从而在固定墙钟时间内实现更优的容量-吞吐平衡并降低 val_loss。"
+}

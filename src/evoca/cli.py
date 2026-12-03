@@ -223,6 +223,7 @@ def evolve(
     teacher_budget: int = typer.Option(30, "--teacher-budget", "-b", help="教师调用次数上限"),
     fake: bool = typer.Option(False, "--fake", help="使用 MockTeacher 与 FakeLocalLLM 跑通流程"),
     concurrency: int = typer.Option(8, "--concurrency", "-c", help="评测并发数"),
+    time_budget: float = typer.Option(120.0, "--time-budget", help="L4 单候选墙钟训练秒数"),
 ) -> None:
     """运行指定阶段或全流程的自进化循环。"""
     import asyncio
@@ -237,18 +238,80 @@ def evolve(
     from evoca.stages.l1_prompt import L1PromptStage
     from evoca.stages.l2_harness import L2HarnessStage
     from evoca.stages.l3_weights.stage import L3WeightsStage
+    from evoca.stages.l4_arch.stage import L4ArchStage
     from evoca.teachers.cache import TeacherCache
     from evoca.teachers.mock import MockTeacher
     from evoca.teachers.router import TeacherRouter
 
     st = stage.lower()
-    if st not in ("l1", "l2", "l3"):
-        console.print(f"[yellow]阶段 {stage} 进化引擎将在后续模块（M8-M10）接入实现。[/yellow]")
+    if st not in ("l1", "l2", "l3", "l4"):
+        console.print(f"[yellow]阶段 {stage} 进化引擎将在后续模块（M9-M10）接入实现。[/yellow]")
         raise typer.Exit(code=1)
 
-    ensure_suites_built()
     archive = Archive()
     budget = BudgetTracker(max_calls=teacher_budget, max_tokens=1_500_000)
+
+    if st == "l4":
+        if fake:
+            l4_mock_reply: dict[str, Any] = {
+                "analysis": "Mock L4: upgrade to hybrid GQA + Mamba + DeltaNet + RMSNorm",
+                "arch_spec": {
+                    "d_model": 64,
+                    "n_layers": 2,
+                    "vocab_size": 8192,
+                    "max_seq_len": 64,
+                    "layer_pattern": ["mamba", "attn"],
+                    "attention": {
+                        "kind": "gqa",
+                        "n_heads": 4,
+                        "n_kv_heads": 2,
+                        "qk_norm": True,
+                        "gated": True,
+                    },
+                    "mlp": {"kind": "swiglu", "d_ff": 128},
+                    "norm": "rmsnorm",
+                },
+                "custom_block": None,
+                "rationale": "Mock L4 混合 Mamba + GQA + RMSNorm 架构进化",
+            }
+            router = TeacherRouter(
+                backends={"mock": MockTeacher(replies=[l4_mock_reply])},
+                roles={"proposer": ["mock"]},
+                cache=TeacherCache(db_path="runs/fake_teacher_cache.db"),
+                archive=archive,
+                budget=budget,
+                use_cache=False,
+            )
+            l4_stage = L4ArchStage(
+                router=router,
+                time_budget_s=1.5,
+                fake_mode=True,
+                data_dir="runs/l4_fake",
+                artifacts_dir="artifacts/l4_fake",
+            )
+            champ = asyncio.run(
+                EvolutionLoop(archive).run(l4_stage, iterations=iterations, budget=budget)
+            )
+            console.print(f"[green]L4 (fake) 架构进化完成，冠军:[/green] {champ.id}")
+            return
+
+        router = TeacherRouter.from_config(archive=archive, budget=budget)
+        l4_stage = L4ArchStage(router=router, time_budget_s=time_budget, fake_mode=False)
+        champ = asyncio.run(
+            EvolutionLoop(archive).run(l4_stage, iterations=iterations, budget=budget)
+        )
+        dev_ev = archive.get_latest_eval(champ.id, "dev")
+        hold_ev = archive.get_latest_eval(champ.id, "holdout")
+        val_loss = dev_ev.metrics.get("val_loss") if dev_ev else None
+        console.print(
+            f"[green]L4 架构进化完成！冠军:[/green] {champ.id} | "
+            f"dev_loss={val_loss} | dev_mean={dev_ev.mean if dev_ev else 0.0:.4f} | "
+            f"holdout_mean={hold_ev.mean if hold_ev else 0.0:.4f} | "
+            f"教师调用={budget.calls_used}/{budget.max_calls}"
+        )
+        return
+
+    ensure_suites_built()
 
     if st == "l3":
         if fake:

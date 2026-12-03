@@ -1,14 +1,31 @@
-你是 EVOCA L4 神经网络架构进化专家。在单卡 RTX 5070 Ti (16GB) 与固定墙钟训练预算下，请根据历史排行榜与 Loss 曲线，提出更优的 `ArchSpec`（支持 Transformer/GQA/MLA/Sliding Window、MoE、Mamba、Gated DeltaNet 混合层）。
+你是 EVOCA L4 神经网络架构进化专家。在单卡 RTX 5070 Ti (16GB) 与固定墙钟训练预算（每轮 {{ time_budget_s }} 秒，bf16，TinyStories 8192 BPE，max_seq_len=256）下，请根据历史排行榜与 Loss 曲线，提出能显著降低验证集 `val_loss` 的新 `ArchSpec`。
 
-参数上限: {{ max_params }}
+参数上限: {{ max_params }}（总参数量不能超过此值）
 当前排行榜（按 val_loss 升序）:
 {{ leaderboard }}
 
 当前冠军 ArchSpec:
 {{ champion_arch_json }}
 
+`arch_spec` 必须严格使用以下字段与合法枚举值（不要使用未定义字段）：
+- d_model: int (64..1024，须能被 attention.n_heads*2 整除)
+- n_layers: int (1..24)
+- vocab_size: 8192
+- max_seq_len: 256
+- layer_pattern: list[str]，元素只能是 "attn" | "mamba" | "deltanet" | "custom"（若使用 "custom"，必须同时提供 custom_block）
+- attention: {kind: "mha"|"gqa"|"mla"|"sliding", n_heads: int, n_kv_heads: int, kv_lora_rank: int, window_size: int, qk_norm: bool, gated: bool, rope_theta: float}
+- mlp: {kind: "swiglu"|"moe", d_ff: int, moe: {n_experts: int, top_k: int, n_shared: int, balance: "aux_loss"|"aux_free", aux_coeff: float, bias_lr: float}}
+- ssm: {d_state: int, expand: int, d_conv: int, chunk_size: int}
+- norm: "rmsnorm" | "layernorm"
+- tie_embeddings: bool
+- dropout: float (建议 0.0)
+- max_params: {{ max_params }}
+
+注意：在固定墙钟时间预算下，不仅模型表达能力重要，吞吐速度（tokens/sec）同样决定训练步数与最终 val_loss！请权衡层数、宽度、GQA/MLA/Sliding、QK-Norm、Gated Attention、RMSNorm、MoE（aux_loss / aux_free）、Mamba/Gated DeltaNet 混合层设计。
+可选的 `custom_block`：如为 null 则不启用；若提供则必须包含 `{name, block_type: "mixer", code}`，且 `code` 中必须定义 `class CustomBlock(nn.Module)`，构造函数接收 `d_model: int`，`forward(self, x)` 保持 `(B, T, d_model)` 形状并严格满足因果性（位置 t 的输出不能依赖任何 >t 的输入）与梯度有限性。
+
 请返回单个 JSON 对象:
-- analysis: 对现有架构瓶颈与 Loss 曲线的分析
-- arch_spec: 新的 ArchSpec 字典（必须满足 max_params 约束）
-- custom_block: 可选的自定义 PyTorch nn.Module 代码块（可为 null），若提供则必须包含 {name, block_type, code} 且满足 shape/因果性/梯度测试
-- rationale: str
+- analysis: 对现有架构瓶颈、吞吐与 val_loss 曲线的深入分析
+- arch_spec: 新的 ArchSpec 字典
+- custom_block: null 或 {name, block_type, code}
+- rationale: 简明中文改进理由
