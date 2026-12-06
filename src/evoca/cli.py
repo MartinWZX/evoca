@@ -249,9 +249,26 @@ def evolve(
     from evoca.teachers.router import TeacherRouter
 
     st = stage.lower()
-    if st not in ("l1", "l2", "l3", "l4", "l5"):
-        console.print(f"[yellow]阶段 {stage} 进化引擎将在后续模块（M10）接入实现。[/yellow]")
+    if st not in ("l1", "l2", "l3", "l4", "l5", "all"):
+        console.print(f"[red]未知阶段: {stage}，请使用 l1/l2/l3/l4/l5 或 all。[/red]")
         raise typer.Exit(code=1)
+
+    if st == "all":
+        from evoca.orchestrator import run_full_pipeline
+
+        summary = run_full_pipeline(
+            iterations=iterations,
+            teacher_budget=teacher_budget,
+            fake=fake,
+            concurrency=concurrency,
+            l4_time_budget=time_budget,
+        )
+        console.print(
+            f"[green]EVOCA 五阶段全链路进化完成！[/green] "
+            f"run_id={summary['run_id']} | champions={summary['champions']} | "
+            f"教师调用={summary['teacher_calls_used']}"
+        )
+        return
 
     archive = Archive()
     budget = BudgetTracker(max_calls=teacher_budget, max_tokens=1_500_000)
@@ -646,9 +663,22 @@ def promote(
     stage: str = typer.Argument(..., help="阶段：l1..l5"),
     candidate_id: str = typer.Argument(..., help="候选 ID"),
 ) -> None:
-    """手动将指定候选晋升为冠军。"""
-    console.print(f"[yellow]晋升命令将在 M1/M10 实现（{stage} -> {candidate_id}）。[/yellow]")
-    raise typer.Exit(code=1)
+    """手动将指定候选晋升为冠军并刷新阶段产物文件。"""
+    from evoca.orchestrator import set_stage_champion
+
+    st = stage.lower()
+    if st not in ("l1", "l2", "l3", "l4", "l5"):
+        console.print(f"[red]无效阶段: {stage}[/red]")
+        raise typer.Exit(code=2)
+    try:
+        res = set_stage_champion(st, candidate_id, action="promote")  # type: ignore[arg-type]
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    console.print(
+        f"[green]已晋升 {st.upper()} 冠军为 {res['candidate_id']} (dev={res['score']:.4f})[/green] "
+        f"产物={res['exported']}"
+    )
 
 
 @app.command()
@@ -656,9 +686,22 @@ def rollback(
     stage: str = typer.Argument(..., help="阶段：l1..l5"),
     candidate_id: str = typer.Argument(..., help="回滚目标候选 ID"),
 ) -> None:
-    """回滚指定阶段的冠军版本。"""
-    console.print(f"[yellow]回滚命令将在 M1/M10 实现（{stage} -> {candidate_id}）。[/yellow]")
-    raise typer.Exit(code=1)
+    """回滚指定阶段的冠军版本并恢复对应产物配置。"""
+    from evoca.orchestrator import set_stage_champion
+
+    st = stage.lower()
+    if st not in ("l1", "l2", "l3", "l4", "l5"):
+        console.print(f"[red]无效阶段: {stage}[/red]")
+        raise typer.Exit(code=2)
+    try:
+        res = set_stage_champion(st, candidate_id, action="rollback")  # type: ignore[arg-type]
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    console.print(
+        f"[green]已回滚 {st.upper()} 冠军至 {res['candidate_id']} (dev={res['score']:.4f})[/green] "
+        f"产物={res['exported']}"
+    )
 
 
 if __name__ == "__main__":

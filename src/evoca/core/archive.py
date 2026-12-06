@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import sqlite3
 from datetime import UTC, datetime
@@ -17,8 +18,11 @@ from evoca.paths import project_root, safe_join
 class Archive:
     """Persistent store for candidates, evaluations, champions, events, and teacher calls."""
 
-    def __init__(self, db_path: Path | str = "runs/evoca.db") -> None:
-        self.db_path = safe_join(project_root(), db_path)
+    def __init__(self, db_path: Path | str | None = None) -> None:
+        raw_path = (
+            db_path if db_path is not None else os.environ.get("EVOCA_DB_PATH", "runs/evoca.db")
+        )
+        self.db_path = safe_join(project_root(), raw_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
 

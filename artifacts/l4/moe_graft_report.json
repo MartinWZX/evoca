@@ -1,0 +1,25 @@
+{
+  "base_model": "models/Qwen3-0.6B",
+  "grafted_layers": [
+    6,
+    13,
+    20,
+    27
+  ],
+  "n_experts": 4,
+  "top_k": 2,
+  "dense_params": 596049920,
+  "grafted_total_params": 709312512,
+  "trainable_params": 151011328,
+  "dense_val_loss": 2.30859,
+  "dense_val_ppl": 10.06,
+  "step0_graft_val_loss": 2.33594,
+  "step0_graft_val_ppl": 10.339,
+  "repaired_val_loss": 2.26953,
+  "repaired_val_ppl": 9.675,
+  "steps": 30,
+  "peak_vram_mb": 5331.2,
+  "elapsed_s": 14.22,
+  "train_loss_start": 6.7111,
+  "train_loss_end": 11.2061
+}
