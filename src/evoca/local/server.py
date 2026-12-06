@@ -88,8 +88,16 @@ def build_serve_command(spec: ServingSpec) -> list[str]:
             cmd.extend(["--kv-cache-dtype", spec.kv_cache_dtype])
         if spec.enable_prefix_caching:
             cmd.append("--enable-prefix-caching")
+        else:
+            cmd.append("--disable-prefix-caching")
         if spec.enable_chunked_prefill:
             cmd.append("--enable-chunked-prefill")
+        else:
+            cmd.append("--disable-chunked-prefill")
+        if spec.mm_max_pixels is not None:
+            import json as _json
+
+            cmd.extend(["--mm-processor-kwargs", _json.dumps({"max_pixels": spec.mm_max_pixels})])
         if spec.enforce_eager:
             cmd.append("--enforce-eager")
         if spec.enable_auto_tool_choice:

@@ -1,0 +1,10 @@
+{
+  "candidate_id": "l5-baseline",
+  "throughput_c8": 174.25,
+  "p95_c8_s": 4.1679,
+  "ttft_p50_ms": 1428.17,
+  "quality_acc": 0.65,
+  "holdout_quality_acc": 0.55,
+  "vram_mb": 12983,
+  "rationale": "L5 保守基线（vLLM eager 模式、关闭 Prefix Caching/Chunked Prefill、max_num_seqs=4）"
+}

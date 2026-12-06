@@ -224,6 +224,9 @@ def evolve(
     fake: bool = typer.Option(False, "--fake", help="使用 MockTeacher 与 FakeLocalLLM 跑通流程"),
     concurrency: int = typer.Option(8, "--concurrency", "-c", help="评测并发数"),
     time_budget: float = typer.Option(120.0, "--time-budget", help="L4 单候选墙钟训练秒数"),
+    kernels: bool = typer.Option(
+        True, "--kernels/--no-kernels", help="L5 是否同时运行 Triton 算子进化"
+    ),
 ) -> None:
     """运行指定阶段或全流程的自进化循环。"""
     import asyncio
@@ -239,17 +242,86 @@ def evolve(
     from evoca.stages.l2_harness import L2HarnessStage
     from evoca.stages.l3_weights.stage import L3WeightsStage
     from evoca.stages.l4_arch.stage import L4ArchStage
+    from evoca.stages.l5_infra.kernels.bench import evolve_triton_kernels
+    from evoca.stages.l5_infra.stage import L5InfraStage
     from evoca.teachers.cache import TeacherCache
     from evoca.teachers.mock import MockTeacher
     from evoca.teachers.router import TeacherRouter
 
     st = stage.lower()
-    if st not in ("l1", "l2", "l3", "l4"):
-        console.print(f"[yellow]阶段 {stage} 进化引擎将在后续模块（M9-M10）接入实现。[/yellow]")
+    if st not in ("l1", "l2", "l3", "l4", "l5"):
+        console.print(f"[yellow]阶段 {stage} 进化引擎将在后续模块（M10）接入实现。[/yellow]")
         raise typer.Exit(code=1)
 
     archive = Archive()
     budget = BudgetTracker(max_calls=teacher_budget, max_tokens=1_500_000)
+
+    if st == "l5":
+        ensure_suites_built()
+        if fake:
+            l5_mock_reply: dict[str, Any] = {
+                "analysis": "Mock L5: enable CUDA graphs, prefix caching, chunked prefill, max_num_seqs=16",
+                "infra_spec": {
+                    "engine": "vllm",
+                    "quantization": "none",
+                    "kv_cache_dtype": "auto",
+                    "max_model_len": 8192,
+                    "max_num_seqs": 16,
+                    "max_num_batched_tokens": 4096,
+                    "gpu_memory_utilization": 0.82,
+                    "enable_prefix_caching": True,
+                    "enable_chunked_prefill": True,
+                    "enforce_eager": False,
+                    "speculative": None,
+                    "mm_max_pixels": 602112,
+                },
+                "rationale": "Mock L5 开启 CUDA Graph、Prefix Caching 与高并发批处理",
+            }
+            router = TeacherRouter(
+                backends={"mock": MockTeacher(replies=[l5_mock_reply])},
+                roles={"proposer": ["mock"], "coder": ["mock"]},
+                cache=TeacherCache(db_path="runs/fake_teacher_cache.db"),
+                archive=archive,
+                budget=budget,
+                use_cache=False,
+            )
+            l5_stage = L5InfraStage(
+                router=router,
+                fake_mode=True,
+                data_dir="runs/l5_fake",
+                artifacts_dir="artifacts/l5_fake",
+            )
+            champ = asyncio.run(
+                EvolutionLoop(archive).run(l5_stage, iterations=iterations, budget=budget)
+            )
+            console.print(f"[green]L5 (fake) 推理优化完成，冠军:[/green] {champ.id}")
+            return
+
+        router = TeacherRouter.from_config(archive=archive, budget=budget)
+        l5_stage = L5InfraStage(router=router, fake_mode=False)
+        champ = asyncio.run(
+            EvolutionLoop(archive).run(l5_stage, iterations=iterations, budget=budget)
+        )
+        dev_ev = archive.get_latest_eval(champ.id, "dev")
+        console.print(
+            f"[green]L5 推理基础设施优化完成！冠军:[/green] {champ.id} | "
+            f"C8吞吐={dev_ev.metrics.get('throughput_c8') if dev_ev else 0.0} tok/s | "
+            f"P95={dev_ev.metrics.get('p95_c8_s') if dev_ev else 0.0}s | "
+            f"质量={dev_ev.metrics.get('quality_acc') if dev_ev else 0.0} | "
+            f"教师调用={budget.calls_used}/{budget.max_calls}"
+        )
+        if kernels:
+            ksum = asyncio.run(
+                evolve_triton_kernels(router=router, ops=("rmsnorm", "swiglu"), iterations=2)
+            )
+            for op, info in ksum.items():
+                best = info.get("best") or {}
+                console.print(
+                    f"  Triton 算子 {op}: promoted={info.get('promoted')} "
+                    f"speedup={best.get('speedup', 0.0)}x "
+                    f"(ref={best.get('ref_ms')}ms, triton={best.get('triton_ms')}ms)"
+                )
+        return
 
     if st == "l4":
         if fake:
@@ -490,8 +562,10 @@ def bench(
 @app.command()
 def serve(
     action: str = typer.Argument("status", help="动作：start / stop / status"),
-    config: str = typer.Option(
-        "configs/serving/default_vllm.yaml", "--config", help="服务配置文件"
+    config: str | None = typer.Option(
+        None,
+        "--config",
+        help="服务配置文件（默认优先使用 artifacts/l5/champion_serving.yaml，否则回退 default_vllm.yaml）",
     ),
     model: str | None = typer.Option(
         None, "--model", help="覆盖模型路径（例如 models/Qwen3-VL-2B-Instruct）"
@@ -500,7 +574,16 @@ def serve(
     """管理本地 vLLM / SGLang 推理服务。"""
     from evoca.local.server import ServerManager, ServingSpec
 
-    spec = ServingSpec.from_yaml(config)
+    if config is None:
+        champ_cfg = safe_join(project_root(), "artifacts", "l5", "champion_serving.yaml")
+        cfg_path = (
+            "artifacts/l5/champion_serving.yaml"
+            if champ_cfg.is_file()
+            else "configs/serving/default_vllm.yaml"
+        )
+    else:
+        cfg_path = config
+    spec = ServingSpec.from_yaml(cfg_path)
     if model is not None:
         spec.model_path = model
     mgr = ServerManager(spec)

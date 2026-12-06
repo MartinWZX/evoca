@@ -16,8 +16,7 @@ def _try_get_triton_op(name: str) -> Callable[..., torch.Tensor] | None:
     try:
         from evoca.stages.l5_infra.kernels.registry import get_kernel
 
-        fn = get_kernel(name)
-        return cast(Callable[..., torch.Tensor] | None, fn)
+        return get_kernel(name)
     except Exception:  # noqa: BLE001
         return None
 

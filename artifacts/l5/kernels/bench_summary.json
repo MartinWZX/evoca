@@ -1,0 +1,78 @@
+{
+  "rmsnorm": {
+    "promoted": true,
+    "best": {
+      "iteration": 2,
+      "teacher": "gemini-4-neon-medium",
+      "rationale": "1. 编译期常量步长与零掩码 128-bit 向量化访存：针对连续输入且列宽为 2 的幂次（EVEN_N，覆盖 256/512/1024）直接以编译期常量 BLOCK_N 计算行偏移（row * BLOCK_N），结合 M_ALIGNED_64 消除行列双向掩码，确保编译器在 sm_120 上生成无分支、16 字节对齐的 128-bit 向量化全局加载/存储指令，同时对流式读取的 x 施加 eviction_policy=\"evict_first\"、对复用的 weight 施加 eviction_policy=\"evict_last\"，最大化 L1/L2 缓存利用率。\n2. 1D 多行循环复用 + 2D Warp-per-Row 混合平铺：引入 BLOCK_M 与 NUM_ITERS 两级平铺，单次将 weight 加载并常驻寄存器（保持原始 fp16/bf16 精度以减半寄存器占用并严格对齐参考实现舍入语义）；在 BLOCK_M=1 时通过多行循环（NUM_ITERS）与软件流水线（num_stages）大幅压低寄存器压力以提升大 N（如 1024）下的 SM 占用率，在 BLOCK_M>1 时结合 num_warps 实现单 Warp 纯寄存器 Shuffle 归约以降低小中形状延迟。\n3. 单次 Pass 全融合与精确 fp32 归约：将 fp32 转换、平方求和、乘以预计算 inv_n、tl.rsqrt、转回原 dtype 及乘以 weight 融合为单次显存遍历；在未超 int32 寻址范围时采用 int32 偏移计算以节省寄存器，超大张量自动切换 int64，N > 4096 自动回退至两阶段分块内核；配合精简高效的 @triton.autotune 配置集在 RTX 5070 Ti 上为各形状自动选取最优并行度。",
+      "op_name": "rmsnorm",
+      "max_abs_err": 0.015625,
+      "ref_ms": 0.27692,
+      "triton_ms": 0.04533,
+      "speedup": 6.1091,
+      "ok": true
+    },
+    "history": [
+      {
+        "iteration": 1,
+        "teacher": "gemini-4-neon-medium",
+        "rationale": "1. 单次 Pass 全融合算子：将 PyTorch 参考实现中的 fp32 转换、平方、均值归约、rsqrt、归一化、转回 fp16/bf16 及乘以 weight 全部融合进单个 Triton Kernel，将多次全局显存读写压缩为仅 1 次读 x、1 次读 weight 与 1 次写 y，大幅降低 RTX 5070 Ti 显存带宽压力与 Kernel 启动开销。\n2. 2D 行块平铺与权重复用：针对 N <= 4096（完整覆盖 256/512/1024）采用 (BLOCK_M, BLOCK_N) 二维分块，单个线程块同时处理多行并共享一次加载的 weight（配合 eviction_policy=\"evict_last\" 提升 L1/L2 缓存命中率），同时在 BLOCK_M 与 num_warps 匹配时实现单 Warp 负责一整行的纯寄存器 Warp Shuffle 归约，避免共享内存同步开销。\n3. 向量化访存与编译期边界特化：通过 EVEN_N 编译期常量对 2 的幂次列宽（256/512/1024）消除列掩码分支，促使编译器生成 128-bit 向量化加载/存储指令；对于非 2 的幂次及超大 N (>4096) 自动回退到带掩码或分块两阶段归约路径。\n4. 数值稳定性与硬件自适应调优：归约平方和与 rsqrt 全程在 tl.float32 中完成，归一化后再按参考实现语义转回原 dtype 并乘以 weight，确保 fp16/bf16 严格数值一致；配合 @triton.autotune 针对不同 (M, N) 形状在 sm_120 上自动搜索最优 BLOCK_M 与 num_warps。",
+        "op_name": "rmsnorm",
+        "max_abs_err": 0.015625,
+        "ref_ms": 0.2765,
+        "triton_ms": 0.04536,
+        "speedup": 6.0961,
+        "ok": true
+      },
+      {
+        "iteration": 2,
+        "teacher": "gemini-4-neon-medium",
+        "rationale": "1. 编译期常量步长与零掩码 128-bit 向量化访存：针对连续输入且列宽为 2 的幂次（EVEN_N，覆盖 256/512/1024）直接以编译期常量 BLOCK_N 计算行偏移（row * BLOCK_N），结合 M_ALIGNED_64 消除行列双向掩码，确保编译器在 sm_120 上生成无分支、16 字节对齐的 128-bit 向量化全局加载/存储指令，同时对流式读取的 x 施加 eviction_policy=\"evict_first\"、对复用的 weight 施加 eviction_policy=\"evict_last\"，最大化 L1/L2 缓存利用率。\n2. 1D 多行循环复用 + 2D Warp-per-Row 混合平铺：引入 BLOCK_M 与 NUM_ITERS 两级平铺，单次将 weight 加载并常驻寄存器（保持原始 fp16/bf16 精度以减半寄存器占用并严格对齐参考实现舍入语义）；在 BLOCK_M=1 时通过多行循环（NUM_ITERS）与软件流水线（num_stages）大幅压低寄存器压力以提升大 N（如 1024）下的 SM 占用率，在 BLOCK_M>1 时结合 num_warps 实现单 Warp 纯寄存器 Shuffle 归约以降低小中形状延迟。\n3. 单次 Pass 全融合与精确 fp32 归约：将 fp32 转换、平方求和、乘以预计算 inv_n、tl.rsqrt、转回原 dtype 及乘以 weight 融合为单次显存遍历；在未超 int32 寻址范围时采用 int32 偏移计算以节省寄存器，超大张量自动切换 int64，N > 4096 自动回退至两阶段分块内核；配合精简高效的 @triton.autotune 配置集在 RTX 5070 Ti 上为各形状自动选取最优并行度。",
+        "op_name": "rmsnorm",
+        "max_abs_err": 0.015625,
+        "ref_ms": 0.27692,
+        "triton_ms": 0.04533,
+        "speedup": 6.1091,
+        "ok": true
+      }
+    ]
+  },
+  "swiglu": {
+    "promoted": true,
+    "best": {
+      "iteration": 2,
+      "teacher": "gemini-4-neon-medium",
+      "rationale": "1. 跨块循环与软件流水线（BLOCKS_PER_CTA + num_stages）：在迭代 1 单块单次访存的基础上，引入 grid-strided 多块循环（BLOCKS_PER_CTA ∈ {1, 2, 4}）配合 num_stages=3，使 RTX 5070 Ti (sm_120) 能够在计算/写回当前块的同时预取下一块 GDDR7 数据，减少 CTA 调度与尾波开销，进一步逼近显存带宽上限；小形状下通过 BLOCKS_PER_CTA == 1 编译期分支保持零循环开销与高 SM 占用率。\n2. 硬件 SFU 融合计算优化：将 g * tl.sigmoid(g) * u 改写为 tl.fdiv(g, 1.0 + tl.exp2(g * (-1.4426950408889634))) * u，在 FP32 寄存器内直接映射为单指令 ex2.approx.f32 与 div.approx.f32，减少一次浮点乘法并消除 IEEE 精确除法开销，同时在全 FP16/BF16 值域下避免溢出与 NaN。\n3. 流式访存与 128-bit 向量化对齐：对一次性读取的 gate/up 张量启用 eviction_policy=\"evict_first\" 减少 L2 缓存污染，结合 tl.multiple_of/tl.max_contiguous 显式提示保证 128-bit 向量化 LDG/STG，并在 n_elements 为 16384 整数倍时通过 HAS_TAIL=False 彻底消除边界掩码开销。",
+      "op_name": "swiglu",
+      "max_abs_err": 0.001953,
+      "ref_ms": 0.32466,
+      "triton_ms": 0.06741,
+      "speedup": 4.8159,
+      "ok": true
+    },
+    "history": [
+      {
+        "iteration": 1,
+        "teacher": "gemini-4-neon-medium",
+        "rationale": "1. 单核融合访存：将 PyTorch 参考实现中的 5 次内核启动与中间 FP32 张量读写（gate.float -> silu -> up.float -> mul -> cast）融合为单次 Triton kernel，使总显存访存量降至理论下限（每个元素 2 次读取 + 1 次写入，共 6 Bytes）。\n2. FP32 数值稳定计算：加载 FP16/BF16 后在寄存器内提升至 tl.float32 执行 gate * tl.sigmoid(gate) * up，最后再转换回输入 dtype，兼顾精度与防溢出。\n3. 向量化访存与无掩码快路径：针对 RTX 5070 Ti (sm_120) 通过 @triton.autotune 自动选择 BLOCK_SIZE（512~4096）与 num_warps（4~8），保证每线程 8~16 元素（128-bit 向量化 LDG/STG）并兼顾小形状 SM 占用率与大形状带宽饱和；当元素总数能被 4096 整除时通过编译期常量 HAS_TAIL=False 消除边界掩码开销，非对齐形状与非连续张量则自动走掩码路径与 .contiguous() 兜底。",
+        "op_name": "swiglu",
+        "max_abs_err": 0.001953,
+        "ref_ms": 0.35734,
+        "triton_ms": 0.07573,
+        "speedup": 4.7184,
+        "ok": true
+      },
+      {
+        "iteration": 2,
+        "teacher": "gemini-4-neon-medium",
+        "rationale": "1. 跨块循环与软件流水线（BLOCKS_PER_CTA + num_stages）：在迭代 1 单块单次访存的基础上，引入 grid-strided 多块循环（BLOCKS_PER_CTA ∈ {1, 2, 4}）配合 num_stages=3，使 RTX 5070 Ti (sm_120) 能够在计算/写回当前块的同时预取下一块 GDDR7 数据，减少 CTA 调度与尾波开销，进一步逼近显存带宽上限；小形状下通过 BLOCKS_PER_CTA == 1 编译期分支保持零循环开销与高 SM 占用率。\n2. 硬件 SFU 融合计算优化：将 g * tl.sigmoid(g) * u 改写为 tl.fdiv(g, 1.0 + tl.exp2(g * (-1.4426950408889634))) * u，在 FP32 寄存器内直接映射为单指令 ex2.approx.f32 与 div.approx.f32，减少一次浮点乘法并消除 IEEE 精确除法开销，同时在全 FP16/BF16 值域下避免溢出与 NaN。\n3. 流式访存与 128-bit 向量化对齐：对一次性读取的 gate/up 张量启用 eviction_policy=\"evict_first\" 减少 L2 缓存污染，结合 tl.multiple_of/tl.max_contiguous 显式提示保证 128-bit 向量化 LDG/STG，并在 n_elements 为 16384 整数倍时通过 HAS_TAIL=False 彻底消除边界掩码开销。",
+        "op_name": "swiglu",
+        "max_abs_err": 0.001953,
+        "ref_ms": 0.32466,
+        "triton_ms": 0.06741,
+        "speedup": 4.8159,
+        "ok": true
+      }
+    ]
+  }
+}

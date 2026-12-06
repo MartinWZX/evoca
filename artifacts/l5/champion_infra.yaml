@@ -1,0 +1,12 @@
+engine: vllm
+quantization: none
+kv_cache_dtype: auto
+max_model_len: 8192
+max_num_seqs: 4
+max_num_batched_tokens: 8192
+gpu_memory_utilization: 0.75
+enable_prefix_caching: false
+enable_chunked_prefill: false
+enforce_eager: true
+speculative: null
+mm_max_pixels: 1003520
