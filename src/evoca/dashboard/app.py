@@ -345,6 +345,16 @@ def create_app() -> FastAPI:
             },
         )
 
+    def _redact_local_root(value: Any) -> Any:
+        root_str = str(project_root())
+        if isinstance(value, str):
+            return value.replace(root_str, "<PROJECT_ROOT>")
+        if isinstance(value, dict):
+            return {k: _redact_local_root(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [_redact_local_root(v) for v in value]
+        return value
+
     @app.get("/doctor", response_class=HTMLResponse)
     async def page_doctor(request: Request) -> HTMLResponse:
         report_path = safe_join(project_root(), "runs", "doctor_last.json")
@@ -352,10 +362,11 @@ def create_app() -> FastAPI:
             report = json.loads(report_path.read_text(encoding="utf-8"))
         else:
             report = collect_doctor_report()
+        safe_report = _redact_local_root(report)
         return templates.TemplateResponse(
             request,
             "doctor.html",
-            {"active": "doctor", "report": report},
+            {"active": "doctor", "report": safe_report},
         )
 
     @app.get("/runs/{run_id}", response_class=HTMLResponse)
@@ -378,6 +389,7 @@ def create_app() -> FastAPI:
         if not target.is_file():
             raise HTTPException(status_code=404, detail="Log file not found")
         content = target.read_text(encoding="utf-8", errors="replace")[-30000:]
+        content = content.replace(str(project_root()), "<PROJECT_ROOT>")
         return templates.TemplateResponse(
             request,
             "log_view.html",
